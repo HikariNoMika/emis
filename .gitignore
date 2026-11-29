@@ -35,6 +35,11 @@ backend/uploads/
 backend/static/reports/
 backend/instance/
 
+# Backups (database dumps + file copies — large, never commit)
+backups/
+backend/backups/
+*.sql
+
 # Node / frontend
 node_modules/
 dist/
