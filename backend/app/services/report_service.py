@@ -535,13 +535,16 @@ def _build_docx(path, title, date_from, date_to, data):
         f"Station: {station.name} ({station.station_code})" if station
         else "Station: All stations"
     )
+    def readable(value):
+        return value.strftime("%B %d, %Y") if value else "—"
+
     doc.add_paragraph(
-        f"Reporting period: {to_iso(date_from)} to {to_iso(date_to)}"
+        f"Reporting period: {readable(date_from)} to {readable(date_to)}"
     )
-    doc.add_paragraph(f"Generated: {to_iso(utcnow())}")
+    doc.add_paragraph(f"Generated: {utcnow().strftime('%B %d, %Y %I:%M %p')}")
     doc.add_heading("Data quality notes", level=2)
     for line in data_quality_notes(station):
-        doc.add_paragraph(f"• {line}")
+        doc.add_paragraph(f"- {line}")
 
     sections = data.get("sections") or []
     # Statistical summary table.
@@ -985,11 +988,13 @@ def _generate(payload, user_id, job_id, report_progress):
         from app.services.quarterly_report_service import quarter_bounds
         year = int(payload.get("reporting_year") or utcnow().year)
         quarter = int(payload.get("quarter") or 1)
-        start, end = quarter_bounds(year, quarter)
         payload = dict(payload)
-        payload["date_from"] = start.isoformat()
-        payload["date_to"] = (end - timedelta(microseconds=1)).isoformat()
         payload["file_format"] = "docx"
+        # Use the quarter bounds only when the caller did not supply dates.
+        if not payload.get("date_from"):
+            start, end = quarter_bounds(year, quarter)
+            payload["date_from"] = start.isoformat()
+            payload["date_to"] = (end - timedelta(microseconds=1)).isoformat()
 
     date_from, date_to = _resolve_period(payload, None, None)
     # Re-resolve using parsed dates when the caller supplied them as strings.
