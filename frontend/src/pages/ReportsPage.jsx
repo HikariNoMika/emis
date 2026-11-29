@@ -1,5 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import {
+  CalendarDays, ChevronDown, CloudSun, Database, FileBarChart,
+  History, Plus, Waves,
+} from 'lucide-react'
 import DataTable from '../components/ui/DataTable'
 import ErrorState from '../components/ui/ErrorState'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
@@ -11,16 +15,20 @@ import { useStations } from '../hooks/useStations'
 import { extractError } from '../services/api'
 import reportService from '../services/reportService'
 
-// Report types grouped the same way as the quarterly watershed analysis report.
-const REPORT_GROUPS = [
+// Four clear report families. Each card reveals only its own options.
+const CATEGORIES = [
   {
-    label: 'Quarterly data analysis (Word)',
-    items: [
-      ['quarterly_analysis', 'Full report — memo, tables, trend figures, correlations'],
-    ],
+    key: 'full',
+    label: 'Full report',
+    description: 'DENR-style memorandum with tables, trend figures and per-station highs/lows.',
+    icon: FileBarChart,
+    items: [['quarterly_analysis', 'Full data analysis (Word)']],
   },
   {
-    label: 'Automated Weather Stations — parameters',
+    key: 'aws',
+    label: 'Weather stations',
+    description: 'Rainfall, trends, performance, sensor health and station comparisons.',
+    icon: CloudSun,
     items: [
       ['rainfall', 'Rainfall report'],
       ['environmental_trends', 'Environmental trend report'],
@@ -29,19 +37,25 @@ const REPORT_GROUPS = [
       ['daily', 'Daily environmental report'],
       ['weekly', 'Weekly environmental report'],
       ['monthly', 'Monthly environmental report'],
-      ['multi_station_comparison', 'Multi-station comparison report'],
+      ['multi_station_comparison', 'Multi-station comparison'],
       ['station_comparison', '3-station comparison (trends + highs/lows)'],
     ],
   },
   {
-    label: 'Automated Water Level Station — water level',
+    key: 'awls',
+    label: 'Water level station',
+    description: 'Water-level station summary and data-quality flags.',
+    icon: Waves,
     items: [
-      ['station_full', 'Station comprehensive report (select NAMNAMA)'],
+      ['station_full', 'Station comprehensive report'],
       ['data_quality', 'Data quality report'],
     ],
   },
   {
-    label: 'Data management & maintenance',
+    key: 'data',
+    label: 'Data & maintenance',
+    description: 'Import history and maintenance/calibration records.',
+    icon: Database,
     items: [
       ['import_summary', 'Data import summary'],
       ['maintenance_calibration', 'Maintenance and calibration report'],
@@ -50,46 +64,107 @@ const REPORT_GROUPS = [
 ]
 
 const REPORT_NOTES = {
-  quarterly_analysis: 'Generates the full DENR-style memorandum with tables and figures. Choose the year and quarter below.',
-  station_full: 'For the AWLS section, select NAMNAMA as the station.',
-  station_comparison: 'Compares up to three AWS stations for one parameter.',
+  quarterly_analysis: 'Choose a quarter, or switch to a custom date range below.',
+  station_full: 'Select NAMNAMA for the AWLS report.',
+  station_comparison: 'Pick up to 3 weather stations to compare.',
+}
+
+const CURRENT_YEAR = new Date().getFullYear()
+
+function isoDate(value) {
+  if (!value) return ''
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString()
+}
+
+function quarterRange(year, quarter) {
+  const startMonth = (quarter - 1) * 3
+  const from = new Date(Date.UTC(year, startMonth, 1))
+  const to = new Date(Date.UTC(year, startMonth + 3, 0))
+  return {
+    from: from.toISOString().slice(0, 10),
+    to: to.toISOString().slice(0, 10),
+  }
 }
 
 export default function ReportsPage() {
   const queryClient = useQueryClient()
+  const [tab, setTab] = useState('generate')
   const [page, setPage] = useState(1)
-  const [reportType, setReportType] = useState('daily')
-  const [stationId, setStationId] = useState('')
+  const [category, setCategory] = useState('full')
+  const [reportType, setReportType] = useState('quarterly_analysis')
+  const [periodMode, setPeriodMode] = useState('quarter')
+  const [reportingYear, setReportingYear] = useState(CURRENT_YEAR)
+  const [quarter, setQuarter] = useState(1)
+  const [preset, setPreset] = useState('30')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [format, setFormat] = useState('pdf')
-  const [reportingYear, setReportingYear] = useState(new Date().getFullYear())
-  const [quarter, setQuarter] = useState(1)
+  const [stationId, setStationId] = useState('')
   const [selectedTypes, setSelectedTypes] = useState([])
   const [selectedStations, setSelectedStations] = useState([])
+  const [showParameters, setShowParameters] = useState(false)
   const [notice, setNotice] = useState('')
 
   const query = useReports({ page, per_page: 15 })
   const stationsQuery = useStations({ page: 1, per_page: 100 })
   const typesQuery = useMeasurementTypes()
+  const stations = stationsQuery.data?.data || []
 
   const mutation = useMutation({
     mutationFn: (payload) => reportService.generate(payload),
     onSuccess: (report) => {
       queryClient.invalidateQueries({ queryKey: ['reports'] })
       queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
-      setNotice(`Report ${report.report_number} generated. Use Download to save the file.`)
+      setNotice(`Report ${report.report_number} generated. Download it from the History tab.`)
     },
   })
 
+  const activeCategory = CATEGORIES.find((item) => item.key === category) || CATEGORIES[0]
+  const isFull = reportType === 'quarterly_analysis'
+  const isComparison = reportType === 'station_comparison'
+
+  const chooseCategory = (item) => {
+    setCategory(item.key)
+    setReportType(item.items[0][0])
+    setNotice('')
+    setTab('generate')
+    if (item.key === 'full') setPeriodMode('quarter')
+  }
+
+  const applyPreset = (value) => {
+    setPreset(value)
+    const now = new Date()
+    let from = ''
+    let to = ''
+    if (value === 'q') {
+      const range = quarterRange(CURRENT_YEAR, Math.floor(now.getMonth() / 3) + 1)
+      from = range.from
+      to = range.to
+    } else if (value !== 'all' && value !== 'custom') {
+      from = new Date(now.getTime() - Number(value) * 86400000).toISOString().slice(0, 10)
+      to = now.toISOString().slice(0, 10)
+    }
+    setDateFrom(from)
+    setDateTo(to)
+  }
+
   const generate = (event) => {
     event.preventDefault()
+    const useQuarter = isFull && periodMode === 'quarter'
+    let from = dateFrom
+    let to = dateTo
+    if (useQuarter) {
+      const range = quarterRange(Number(reportingYear), Number(quarter))
+      from = range.from
+      to = range.to
+    }
     mutation.mutate({
       report_type: reportType,
       station_id: stationId ? Number(stationId) : null,
-      date_from: dateFrom || null,
-      date_to: dateTo || null,
-      file_format: reportType === 'quarterly_analysis' ? 'docx' : format,
+      date_from: from ? isoDate(from) : null,
+      date_to: to ? isoDate(to) : null,
+      file_format: isFull ? 'docx' : format,
       measurement_type_ids: selectedTypes.map(Number),
       station_ids: selectedStations.map(Number),
       reporting_year: Number(reportingYear),
@@ -98,9 +173,23 @@ export default function ReportsPage() {
   }
 
   const columns = [
+    {
+      key: 'regen', label: '',
+      render: (row) => (
+        <button type="button" className="text-brand-600 hover:underline"
+          title="Reuse these settings"
+          onClick={() => {
+            setCategory(row.report_type === 'quarterly_analysis' ? 'full' : 'aws')
+            setReportType(row.report_type)
+            setFormat(row.file_format === 'docx' ? 'docx' : row.file_format)
+            setTab('generate')
+          }}>
+          Reuse
+        </button>
+      ),
+    },
     { key: 'number', label: 'Report', render: (row) => <span className="font-medium">{row.report_number}</span> },
     { key: 'title', label: 'Title', render: (row) => row.title },
-    { key: 'type', label: 'Type', render: (row) => row.report_type },
     { key: 'station', label: 'Station', render: (row) => row.station_name || 'All stations' },
     { key: 'generated', label: 'Generated', render: (row) => new Date(row.generated_at).toLocaleString() },
     { key: 'format', label: 'Format', render: (row) => row.file_format.toUpperCase() },
@@ -119,62 +208,74 @@ export default function ReportsPage() {
     <div>
       <PageHeader title="Reports" description="Generate PDF, Excel and Word reports from stored monitoring data." />
 
-      {notice && <div className="mb-4 rounded-md border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800">{notice}</div>}
+      {notice && (
+        <div className="mb-4 rounded-md border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800">
+          {notice}
+        </div>
+      )}
 
-      <div className="card mb-6 p-5">
-        <h2 className="mb-4 text-sm font-semibold text-slate-900">Generate a report</h2>
-        <form onSubmit={generate} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <label className="label">Report type</label>
-              <select className="input" value={reportType} onChange={(event) => setReportType(event.target.value)}>
-                {REPORT_GROUPS.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.items.map(([value, label]) => (
+      <div className="mb-4 flex gap-2 border-b border-slate-200">
+        <button type="button" onClick={() => setTab('generate')}
+          className={`flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium ${
+            tab === 'generate' ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500'
+          }`}>
+          <Plus size={16} /> Generate
+        </button>
+        <button type="button" onClick={() => setTab('history')}
+          className={`flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium ${
+            tab === 'history' ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500'
+          }`}>
+          <History size={16} /> History
+        </button>
+      </div>
+
+      {tab === 'generate' ? (
+        <>
+          {/* 1. Choose a report family */}
+          <section className="card mb-4 p-5">
+            <h2 className="mb-3 text-sm font-semibold text-slate-900">1 · What do you need?</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {CATEGORIES.map((item) => {
+                const Icon = item.icon
+                const active = category === item.key
+                return (
+                  <button key={item.key} type="button" onClick={() => chooseCategory(item)}
+                    className={`rounded-lg border p-4 text-left transition ${
+                      active ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-slate-200 hover:border-brand-300'
+                    }`}>
+                    <Icon size={20} className={active ? 'text-brand-700' : 'text-slate-500'} />
+                    <p className="mt-2 text-sm font-semibold text-slate-900">{item.label}</p>
+                    <p className="mt-1 text-xs leading-snug text-slate-500">{item.description}</p>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* 2. Options for the chosen family */}
+          <section className="card p-5">
+            <h2 className="mb-4 text-sm font-semibold text-slate-900">2 · Set the options</h2>
+            <form onSubmit={generate} className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                  <label className="label">Report</label>
+                  <select className="input" value={reportType}
+                    onChange={(event) => { setReportType(event.target.value); setNotice('') }}>
+                    {activeCategory.items.map(([value, label]) => (
                       <option key={value} value={value}>{label}</option>
                     ))}
-                  </optgroup>
-                ))}
-              </select>
-              {REPORT_NOTES[reportType] && (
-                <p className="mt-1 text-xs text-slate-500">{REPORT_NOTES[reportType]}</p>
-              )}
-            </div>
-            {reportType === 'quarterly_analysis' ? (
-              <>
-                <div>
-                  <label className="label">Reporting year</label>
-                  <select className="input" value={reportingYear} onChange={(event) => setReportingYear(Number(event.target.value))}>
-                    {[2026, 2025, 2024, 2023].map((year) => <option key={year} value={year}>{year}</option>)}
                   </select>
+                  {REPORT_NOTES[reportType] && (
+                    <p className="mt-1 text-xs text-slate-500">{REPORT_NOTES[reportType]}</p>
+                  )}
                 </div>
-                <div>
-                  <label className="label">Quarter</label>
-                  <select className="input" value={quarter} onChange={(event) => setQuarter(Number(event.target.value))}>
-                    {[1, 2, 3, 4].map((value) => <option key={value} value={value}>Q{value}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="label">Date from (optional)</label>
-                  <input className="input" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
-                </div>
-                <div>
-                  <label className="label">Date to (optional)</label>
-                  <input className="input" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
-                </div>
-                <div>
-                  <label className="label">Format</label>
-                  <input className="input bg-slate-50" value="Word (.docx)" disabled readOnly />
-                </div>
-              </>
-            ) : (
-              <>
-                {reportType !== 'station_comparison' && (
+
+                {!isComparison && (
                   <div>
                     <label className="label">Station</label>
                     <select className="input" value={stationId} onChange={(event) => setStationId(event.target.value)}>
                       <option value="">All stations</option>
-                      {(stationsQuery.data?.data || []).map((station) => (
+                      {stations.map((station) => (
                         <option key={station.id} value={station.id}>
                           {station.name} ({station.station_code})
                         </option>
@@ -182,97 +283,174 @@ export default function ReportsPage() {
                     </select>
                   </div>
                 )}
-                <div>
-                  <label className="label">Format</label>
-                  <select className="input" value={format} onChange={(event) => setFormat(event.target.value)}>
-                    <option value="pdf">PDF</option>
-                    <option value="xlsx">Excel (.xlsx)</option>
-                    <option value="docx">Word (.docx)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label">Date from</label>
-                  <input className="input" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
-                </div>
-                <div>
-                  <label className="label">Date to</label>
-                  <input className="input" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
-                </div>
-              </>
-            )}
-          </div>
 
-          {reportType !== 'quarterly_analysis' && (
-          <div>
-            <p className="label">Measurement types (leave empty for all)</p>
-            <div className="flex flex-wrap gap-2">
-              {(typesQuery.data || []).map((type) => (
-                <label key={type.id} className="flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs">
-                  <input type="checkbox" checked={selectedTypes.includes(type.id)}
-                    onChange={() => setSelectedTypes((current) =>
-                      current.includes(type.id)
-                        ? current.filter((item) => item !== type.id)
-                        : [...current, type.id],
-                    )} />
-                  {type.name}
-                </label>
-              ))}
-            </div>
-          </div>
-          )}
-
-          {reportType === 'station_comparison' && (
-            <div>
-              <p className="label">Stations to compare (up to 3)</p>
-              <div className="flex flex-wrap gap-2">
-                {(stationsQuery.data?.data || []).map((station) => (
-                  <label key={station.id} className="flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs">
-                    <input
-                      type="checkbox"
-                      checked={selectedStations.includes(station.id)}
-                      onChange={() => setSelectedStations((current) =>
-                        current.includes(station.id)
-                          ? current.filter((id) => id !== station.id)
-                          : current.length < 3 ? [...current, station.id] : current,
-                      )}
-                    />
-                    {station.name} <span className="text-slate-400">({station.station_code})</span>
-                  </label>
-                ))}
+                {!isFull && (
+                  <div>
+                    <label className="label">Format</label>
+                    <div className="flex gap-2">
+                      {[['pdf', 'PDF'], ['xlsx', 'Excel'], ['docx', 'Word']].map(([value, label]) => (
+                        <button key={value} type="button" onClick={() => setFormat(value)}
+                          className={`flex-1 rounded-md border px-2 py-2 text-xs font-medium transition ${
+                            format === value ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-600'
+                          }`}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-              <p className="mt-1 text-xs text-slate-500">
-                Pick up to 3 stations. Each parameter gets an overlaid trend chart, a comparison table and its recorded low/high.
-              </p>
-            </div>
-          )}
 
-          <div className="flex justify-end">
-            <button type="submit" className="btn-primary" disabled={mutation.isPending}>
-              {mutation.isPending ? 'Generating…' : 'Generate report'}
-            </button>
+              {/* Period: quarter or date range */}
+              {isFull ? (
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
+                  <div className="mb-3 flex gap-2">
+                    {[['quarter', 'By quarter'], ['range', 'By date range']].map(([value, label]) => (
+                      <button key={value} type="button" onClick={() => setPeriodMode(value)}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
+                          periodMode === value ? 'border-brand-500 bg-white text-brand-700' : 'border-transparent text-slate-500'
+                        }`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {periodMode === 'quarter' ? (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="label">Year</label>
+                        <select className="input" value={reportingYear}
+                          onChange={(event) => setReportingYear(Number(event.target.value))}>
+                          {[CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2, CURRENT_YEAR - 3].map((year) => (
+                            <option key={year} value={year}>{year}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="label">Quarter</label>
+                        <select className="input" value={quarter}
+                          onChange={(event) => setQuarter(Number(event.target.value))}>
+                          {[1, 2, 3, 4].map((value) => <option key={value} value={value}>Q{value}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <DateFields dateFrom={dateFrom} dateTo={dateTo}
+                      setDateFrom={setDateFrom} setDateTo={setDateTo}
+                      preset={preset} applyPreset={applyPreset} />
+                  )}
+                </div>
+              ) : (
+                <DateFields dateFrom={dateFrom} dateTo={dateTo}
+                  setDateFrom={setDateFrom} setDateTo={setDateTo}
+                  preset={preset} applyPreset={applyPreset} />
+              )}
+
+              {/* Comparison stations */}
+              {isComparison && (
+                <div>
+                  <p className="label">Stations to compare (up to 3)</p>
+                  <div className="flex flex-wrap gap-2">
+                    {stations.map((station) => (
+                      <label key={station.id} className="flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs">
+                        <input type="checkbox" checked={selectedStations.includes(station.id)}
+                          onChange={() => setSelectedStations((current) =>
+                            current.includes(station.id)
+                              ? current.filter((id) => id !== station.id)
+                              : current.length < 3 ? [...current, station.id] : current,
+                          )} />
+                        {station.name} <span className="text-slate-400">({station.station_code})</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Optional parameters, collapsed by default */}
+              {!isFull && (
+                <div className="border-t border-slate-200 pt-4">
+                  <button type="button" className="flex items-center gap-2 text-xs font-medium text-slate-600"
+                    onClick={() => setShowParameters((value) => !value)}>
+                    <ChevronDown size={14} className={showParameters ? 'rotate-180' : ''} />
+                    Parameters ({selectedTypes.length ? `${selectedTypes.length} selected` : 'all'})
+                  </button>
+                  {showParameters && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {(typesQuery.data || []).map((type) => (
+                        <label key={type.id} className="flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs">
+                          <input type="checkbox" checked={selectedTypes.includes(type.id)}
+                            onChange={() => setSelectedTypes((current) =>
+                              current.includes(type.id)
+                                ? current.filter((item) => item !== type.id)
+                                : [...current, type.id],
+                            )} />
+                          {type.name}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button type="submit" className="btn-primary" disabled={mutation.isPending}>
+                  {mutation.isPending ? 'Generating…' : 'Generate report'}
+                </button>
+              </div>
+              {mutation.isError && <p className="text-sm text-red-600">{extractError(mutation.error)}</p>}
+            </form>
+          </section>
+        </>
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="border-b border-slate-200 px-4 py-3">
+            <h2 className="text-sm font-semibold text-slate-900">Generation history</h2>
           </div>
-          {mutation.isError && <p className="text-sm text-red-600">{extractError(mutation.error)}</p>}
-        </form>
-      </div>
-
-      <div className="card overflow-hidden">
-        <div className="border-b border-slate-200 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">Generation history</h2>
+          {query.isLoading ? <LoadingSpinner /> : query.isError ? (
+            <ErrorState message={extractError(query.error)} onRetry={query.refetch} />
+          ) : (
+            <>
+              <DataTable rows={query.data?.data || []} columns={columns} emptyMessage="No reports generated yet." />
+              <Pagination meta={query.data?.meta} onPageChange={setPage} />
+            </>
+          )}
         </div>
-        {query.isLoading ? <LoadingSpinner /> : query.isError ? (
-          <ErrorState message={extractError(query.error)} onRetry={query.refetch} />
-        ) : (
-          <>
-            <DataTable rows={query.data?.data || []} columns={columns} emptyMessage="No reports generated yet." />
-            <Pagination meta={query.data?.meta} onPageChange={setPage} />
-          </>
-        )}
-      </div>
+      )}
+    </div>
+  )
+}
 
-      <p className="mt-3 text-xs text-slate-500">
-        Every report includes station information, reporting period, measurement units,
-        statistical summaries, data source, generation date and data quality notes.
-      </p>
+function DateFields({ dateFrom, dateTo, setDateFrom, setDateTo, preset, applyPreset }) {
+  const presets = [
+    ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['q', 'This quarter'], ['all', 'All dates'], ['custom', 'Custom'],
+  ]
+  return (
+    <div>
+      <div className="mb-2 flex items-center gap-2">
+        <CalendarDays size={16} className="text-slate-400" />
+        <span className="label mb-0">Period</span>
+      </div>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {presets.map(([value, label]) => (
+          <button key={value} type="button" onClick={() => applyPreset(value)}
+            className={`rounded-full border px-3 py-1 text-xs font-medium ${
+              preset === value ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-600'
+            }`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {preset === 'custom' && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label">Date from</label>
+            <input className="input" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+          </div>
+          <div>
+            <label className="label">Date to</label>
+            <input className="input" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
