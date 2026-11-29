@@ -38,6 +38,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - upload_data:/app/uploads
+      - report_data:/app/static/reports
     # Not published: Nginx proxies /api to this service internally.
     # Uncomment only if you need direct API access from the host.
     # ports:
@@ -70,6 +71,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - upload_data:/app/uploads
+      - report_data:/app/static/reports
     depends_on:
       - backend
       - redis
@@ -111,3 +113,4 @@ services:
 
 volumes:
   upload_data:
+  report_data:

@@ -204,15 +204,41 @@ but is not yet applied by a checked-in revision.
 
 ### 5.5 Backup / restore
 
-```bash
-# Backup
-docker compose exec db pg_dump -U emis emis > emis_backup.sql
+The database alone is not enough: **uploaded source files** (`/app/uploads`) and
+**generated/branch-report PDFs** (`/app/static/reports`) are stored on disk.
 
-# Restore
-docker compose exec -T db psql -U emis emis < emis_backup.sql
+On the server deployment (external PostgreSQL), run the all-in-one backup:
+
+```bash
+cd backend
+./venv/bin/python scripts/backup.py
 ```
 
-Uploaded source files in `backend/uploads/` should be backed up alongside the database.
+It writes a timestamped folder under `BACKUP_DIR` (default `./backups`)
+containing a `pg_dump` of the database, copies of the uploaded files, copies of
+all report files and a `manifest.txt`. It also works with the local SQLite DB.
+
+Schedule it with cron, e.g. daily at 2am:
+
+```
+0 2 * * * cd /path/to/emis/backend && ./venv/bin/python scripts/backup.py
+```
+
+Restore the database from a dump:
+
+```bash
+psql "$DATABASE_URL" < backups/emis_backup_YYYYmmdd_HHMMSS/database.sql
+```
+
+Then copy the `uploads/` and `reports/` folders back into the container volumes:
+
+```bash
+docker compose -f docker-compose.server.yml cp uploads/. emis-backend-1:/app/uploads/
+docker compose -f docker-compose.server.yml cp reports/. emis-backend-1:/app/static/reports/
+```
+
+Keep backup folders off the server (or on a separate disk) so a disk failure
+does not destroy both the live system and its backups.
 
 ### 5.6 Tests
 
