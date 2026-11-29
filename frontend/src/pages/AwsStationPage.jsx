@@ -32,14 +32,6 @@ import stationService from '../services/stationService'
 import reportService from '../services/reportService'
 import { stationTypeLabel } from '../utils/stations'
 
-function dateInputToIso(value, endOfDay = false) {
-  if (!value) return undefined
-  const date = new Date(
-    endOfDay ? `${value}T23:59:59Z` : `${value}T00:00:00Z`,
-  )
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
-}
-
 const CATEGORIES = [
   'ATMOSPHERIC', 'WIND', 'PRECIPITATION', 'SOLAR', 'SOIL',
   'HYDROLOGY', 'WATER', 'EQUIPMENT',
@@ -61,7 +53,9 @@ export default function AwsStationPage({
   const stationQuery = useStation(stationId)
   const typesQuery = useMeasurementTypes()
   const [typeId, setTypeId] = useState('')
-  const [days, setDays] = useState(3650)
+  const [rangeMode, setRangeMode] = useState('year')
+  const [chartYear, setChartYear] = useState(new Date().getFullYear())
+  const [chartQuarter, setChartQuarter] = useState(1)
   const [interval, setInterval] = useState(60)
   const [yMin, setYMin] = useState(0) // suggested starting point for AWS charts
   const [yMax, setYMax] = useState('') // blank = let the chart choose
@@ -184,15 +178,31 @@ export default function AwsStationPage({
           .find(Boolean)
       : types[0]?.id)
 
-  const presetFrom = useMemo(
-    () => new Date(Date.now() - days * 86400000).toISOString(),
-    [days],
-  )
-  // Explicit From/To inputs override the preset dropdown for the whole view.
-  const dateFrom = dateInputToIso(customFrom) ?? presetFrom
-  const dateTo = dateInputToIso(customTo, true)
+  // Same range control as the dashboard. Default = the whole current year.
+  const selectedRange = useMemo(() => {
+    if (rangeMode === 'quarter') {
+      const startMonth = (chartQuarter - 1) * 3
+      return {
+        from: new Date(Date.UTC(chartYear, startMonth, 1)).toISOString(),
+        to: new Date(Date.UTC(chartYear, startMonth + 3, 1)).toISOString(),
+      }
+    }
+    if (rangeMode === 'custom' && customFrom) {
+      return {
+        from: new Date(`${customFrom}T00:00:00`).toISOString(),
+        ...(customTo ? { to: new Date(`${customTo}T23:59:59`).toISOString() } : {}),
+      }
+    }
+    return {
+      from: new Date(Date.UTC(chartYear, 0, 1)).toISOString(),
+      to: new Date(Date.UTC(chartYear + 1, 0, 1)).toISOString(),
+    }
+  }, [rangeMode, chartYear, chartQuarter, customFrom, customTo])
+
+  const dateFrom = selectedRange.from
+  const dateTo = selectedRange.to
   const rangeInvalid = Boolean(
-    customFrom && customTo && customFrom > customTo,
+    rangeMode === 'custom' && customFrom && customTo && customFrom > customTo,
   )
   const dateFilters = { date_from: dateFrom, ...(dateTo ? { date_to: dateTo } : {}) }
 
@@ -545,51 +555,90 @@ export default function AwsStationPage({
               })).filter((group) => group.options.length > 0)}
             />
           </div>
-          <div className="w-full sm:w-36">
-            <label className="label" htmlFor="aws-days">Date range</label>
-            <select
-              id="aws-days"
-              className="input-compact"
-              value={days}
-              onChange={(event) => setDays(Number(event.target.value))}
-            >
-              <option value={1}>Last 24 hours</option>
-              <option value={7}>Last 7 days</option>
-              <option value={30}>Last 30 days</option>
-              <option value={90}>Last 90 days</option>
-              <option value={365}>Last year</option>
-              <option value={3650}>All dates</option>
-            </select>
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label className="label" htmlFor="aws-range-mode">Date range</label>
+              <select
+                id="aws-range-mode"
+                className="input-compact"
+                value={rangeMode}
+                onChange={(event) => setRangeMode(event.target.value)}
+              >
+                <option value="year">Whole year</option>
+                <option value="quarter">By quarter</option>
+                <option value="custom">Date range</option>
+              </select>
+            </div>
+            {rangeMode === 'year' && (
+              <div>
+                <label className="label" htmlFor="aws-year">Year</label>
+                <select
+                  id="aws-year"
+                  className="input-compact"
+                  value={chartYear}
+                  onChange={(event) => setChartYear(Number(event.target.value))}
+                >
+                  {[new Date().getFullYear(), new Date().getFullYear() - 1,
+                    new Date().getFullYear() - 2, new Date().getFullYear() - 3].map((year) => (
+                    <option key={year} value={year}>{year}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {rangeMode === 'quarter' && (
+              <>
+                <div>
+                  <label className="label" htmlFor="aws-q-year">Year</label>
+                  <select
+                    id="aws-q-year"
+                    className="input-compact"
+                    value={chartYear}
+                    onChange={(event) => setChartYear(Number(event.target.value))}
+                  >
+                    {[new Date().getFullYear(), new Date().getFullYear() - 1,
+                      new Date().getFullYear() - 2, new Date().getFullYear() - 3].map((year) => (
+                      <option key={year} value={year}>{year}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="label" htmlFor="aws-quarter">Quarter</label>
+                  <select
+                    id="aws-quarter"
+                    className="input-compact"
+                    value={chartQuarter}
+                    onChange={(event) => setChartQuarter(Number(event.target.value))}
+                  >
+                    {[1, 2, 3, 4].map((value) => <option key={value} value={value}>Q{value}</option>)}
+                  </select>
+                </div>
+              </>
+            )}
+            {rangeMode === 'custom' && (
+              <>
+                <div>
+                  <label className="label" htmlFor="aws-date-from">From</label>
+                  <input
+                    id="aws-date-from"
+                    type="date"
+                    className="input"
+                    value={customFrom}
+                    onChange={(event) => setCustomFrom(event.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="aws-date-to">To</label>
+                  <input
+                    id="aws-date-to"
+                    type="date"
+                    className="input"
+                    value={customTo}
+                    onChange={(event) => setCustomTo(event.target.value)}
+                  />
+                </div>
+              </>
+            )}
           </div>
-          <div className="w-full sm:w-36">
-            <label className="label" htmlFor="aws-date-from">From</label>
-            <input
-              id="aws-date-from"
-              type="date"
-              className="input"
-              value={customFrom}
-              onChange={(event) => setCustomFrom(event.target.value)}
-            />
-          </div>
-          <div className="w-full sm:w-36">
-            <label className="label" htmlFor="aws-date-to">To</label>
-            <input
-              id="aws-date-to"
-              type="date"
-              className="input"
-              value={customTo}
-              onChange={(event) => setCustomTo(event.target.value)}
-            />
-          </div>
-          {(customFrom || customTo) && (
-            <button
-              type="button"
-              className="btn-secondary px-3"
-              onClick={() => { setCustomFrom(''); setCustomTo('') }}
-            >
-              Clear dates
-            </button>
-          )}
           <div className="w-full sm:w-36">
             <label className="label">Interval</label>
             <SearchableSelect
@@ -653,9 +702,9 @@ export default function AwsStationPage({
             Reset
           </button>
         </div>
-        {(customFrom || customTo) && (
+        {rangeMode === 'custom' && (
           <p className="mt-3 text-xs font-medium text-brand-700">
-            Custom From/To dates are active and override the Date range dropdown.
+            Using a custom date range.
             {rangeInvalid ? ' From must be on or before To.' : ''}
           </p>
         )}
