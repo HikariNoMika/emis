@@ -15,9 +15,15 @@ reports_bp = APIRouter()
 @reports_bp.get("")
 def list_reports(
     page: int = Query(1, ge=1), per_page: int = Query(25, ge=1, le=100),
-    user=Depends(get_current_user),
+    search: str | None = Query(None), report_type: str | None = Query(None),
+    station_id: int | None = Query(None), date_from: str | None = Query(None),
+    date_to: str | None = Query(None), user=Depends(get_current_user),
 ):
-    pagination = report_service.list_reports(page, per_page)
+    filters = {
+        "search": search, "report_type": report_type, "station_id": station_id,
+        "date_from": date_from, "date_to": date_to,
+    }
+    pagination = report_service.list_reports(page, per_page, filters)
     return paginated(
         [report_to_dict(r) for r in pagination.items],
         page, per_page, pagination.total,

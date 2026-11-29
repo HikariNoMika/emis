@@ -44,10 +44,59 @@ REPORT_TITLES = {
 }
 
 
-def list_reports(page, per_page):
-    return Report.query.order_by(Report.generated_at.desc()).paginate(
+def list_reports(page, per_page, filters=None):
+    """Paginated report history with optional search filters."""
+    query = Report.query
+    filters = filters or {}
+    if filters.get("search"):
+        term = f"%{filters['search']}%"
+        query = query.filter(
+            db.or_(Report.title.ilike(term), Report.report_number.ilike(term))
+        )
+    if filters.get("report_type"):
+        query = query.filter(Report.report_type == filters["report_type"])
+    if filters.get("station_id"):
+        query = query.filter(Report.station_id == filters["station_id"])
+    if filters.get("date_from"):
+        query = query.filter(Report.generated_at >= filters["date_from"])
+    if filters.get("date_to"):
+        query = query.filter(Report.generated_at <= filters["date_to"])
+    return query.order_by(Report.generated_at.desc()).paginate(
         page=page, per_page=per_page, error_out=False
     )
+
+
+def report_header():
+    """Configurable agency letterhead and signatories for the Full report."""
+    from app.services import system_service
+
+    defaults = {
+        "agency_lines": [
+            "Republic of the Philippines",
+            "Department of Environment and Natural Resources",
+            "OFFICE OF THE REGIONAL EXECUTIVE DIRECTOR",
+            "Region XII, Aurora Street, City of Koronadal, South Cotabato",
+        ],
+        "for_line": "The Regional Executive Director, DENR Region XII",
+        "thru_line": "Chief, Conservation and Development Division",
+        "from_line": "The Watershed Monitoring Team",
+    }
+    setting = system_service.list_settings().get("report_header") or {}
+    return {**defaults, **setting} if isinstance(setting, dict) else defaults
+
+
+def data_quality_notes(station=None):
+    """Standard explanation included in every generated report."""
+    return [
+        "Data are the original measurements preserved from uploaded monitoring files; "
+        "no value is estimated, invented or overwritten.",
+        "Missing readings are reported as missing and are never treated as zero.",
+        "Min / max / average / median / standard deviation describe only the readings "
+        "stored in the selected period.",
+        f"Station covered: {station.name} ({station.station_code})." if station
+        else "All active stations are included where applicable.",
+        "Every figure and table is computed from the EMIS database at generation time.",
+    ]
 
 
 def get_report(report_id):
@@ -490,9 +539,9 @@ def _build_docx(path, title, date_from, date_to, data):
         f"Reporting period: {to_iso(date_from)} to {to_iso(date_to)}"
     )
     doc.add_paragraph(f"Generated: {to_iso(utcnow())}")
-    doc.add_paragraph(
-        "Values are preserved source readings. Missing readings are never counted as zero."
-    )
+    doc.add_heading("Data quality notes", level=2)
+    for line in data_quality_notes(station):
+        doc.add_paragraph(f"• {line}")
 
     sections = data.get("sections") or []
     # Statistical summary table.
@@ -714,11 +763,8 @@ def _build_comparison_pdf(path, title, date_from, date_to, data):
         f"<b>Reporting period:</b> {to_iso(date_from)} to {to_iso(date_to)}",
         styles["Normal"],
     ))
-    story.append(Paragraph(
-        "<b>Note:</b> only the same parameter is compared across stations. "
-        "Missing readings are never counted as zero.",
-        styles["Normal"],
-    ))
+    for line in data_quality_notes():
+        story.append(Paragraph(f"• {line}", styles["Normal"]))
     story.append(Spacer(1, 8))
 
     # Legend: map each line colour to a station name + code.

@@ -13,7 +13,6 @@ import {
   LayoutDashboard,
   Map,
   MapPin,
-  Radio,
   Settings,
   Users,
   Waves,
@@ -26,7 +25,7 @@ const NAV_ITEMS = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard, available: true },
   { label: 'Station Map', to: '/map', icon: Map, available: true },
   { label: 'Stations', to: '/stations', icon: MapPin, available: true },
-  { label: 'Sensor Management', to: '/sensors', icon: Radio, available: true },
+  { label: 'Sensor Management', to: '/sensors', hidden: true },
   {
     label: 'Water Level Station (AWLS)',
     icon: Waves,

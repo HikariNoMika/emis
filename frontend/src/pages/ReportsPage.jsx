@@ -90,6 +90,8 @@ function quarterRange(year, quarter) {
 export default function ReportsPage() {
   const queryClient = useQueryClient()
   const [tab, setTab] = useState('generate')
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [filters, setFilters] = useState({ search: '', report_type: '', station_id: '' })
   const [page, setPage] = useState(1)
   const [category, setCategory] = useState('full')
   const [reportType, setReportType] = useState('quarterly_analysis')
@@ -106,7 +108,12 @@ export default function ReportsPage() {
   const [showParameters, setShowParameters] = useState(false)
   const [notice, setNotice] = useState('')
 
-  const query = useReports({ page, per_page: 15 })
+  const query = useReports({
+    page, per_page: 15,
+    ...(filters.search ? { search: filters.search } : {}),
+    ...(filters.report_type ? { report_type: filters.report_type } : {}),
+    ...(filters.station_id ? { station_id: filters.station_id } : {}),
+  })
   const stationsQuery = useStations({ page: 1, per_page: 100 })
   const typesQuery = useMeasurementTypes()
   const stations = stationsQuery.data?.data || []
@@ -149,8 +156,7 @@ export default function ReportsPage() {
     setDateTo(to)
   }
 
-  const generate = (event) => {
-    event.preventDefault()
+  const buildPayload = () => {
     const useQuarter = isFull && periodMode === 'quarter'
     let from = dateFrom
     let to = dateTo
@@ -159,7 +165,7 @@ export default function ReportsPage() {
       from = range.from
       to = range.to
     }
-    mutation.mutate({
+    return {
       report_type: reportType,
       station_id: stationId ? Number(stationId) : null,
       date_from: from ? isoDate(from) : null,
@@ -169,8 +175,14 @@ export default function ReportsPage() {
       station_ids: selectedStations.map(Number),
       reporting_year: Number(reportingYear),
       quarter: Number(quarter),
-    })
+    }
   }
+
+  const generate = (event) => {
+    event.preventDefault()
+    mutation.mutate(buildPayload())
+  }
+  const previewPayload = previewOpen ? buildPayload() : null
 
   const columns = [
     {
@@ -391,7 +403,10 @@ export default function ReportsPage() {
                 </div>
               )}
 
-              <div className="flex justify-end">
+              <div className="flex justify-end gap-2">
+                <button type="button" className="btn-secondary" onClick={() => setPreviewOpen(true)}>
+                  Preview
+                </button>
                 <button type="submit" className="btn-primary" disabled={mutation.isPending}>
                   {mutation.isPending ? 'Generating…' : 'Generate report'}
                 </button>
@@ -401,18 +416,107 @@ export default function ReportsPage() {
           </section>
         </>
       ) : (
-        <div className="card overflow-hidden">
-          <div className="border-b border-slate-200 px-4 py-3">
-            <h2 className="text-sm font-semibold text-slate-900">Generation history</h2>
+        <>
+          <div className="card mb-4 flex flex-wrap gap-3 p-4">
+            <div className="min-w-56 flex-1">
+              <label className="label">Search</label>
+              <input className="input" placeholder="Report number or title"
+                value={filters.search}
+                onChange={(event) => { setFilters({ ...filters, search: event.target.value }); setPage(1) }} />
+            </div>
+            <div className="min-w-56 flex-1">
+              <label className="label">Report type</label>
+              <select className="input" value={filters.report_type}
+                onChange={(event) => { setFilters({ ...filters, report_type: event.target.value }); setPage(1) }}>
+                <option value="">All types</option>
+                {CATEGORIES.flatMap((group) => group.items).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-56 flex-1">
+              <label className="label">Station</label>
+              <select className="input" value={filters.station_id}
+                onChange={(event) => { setFilters({ ...filters, station_id: event.target.value }); setPage(1) }}>
+                <option value="">All stations</option>
+                {stations.map((station) => (
+                  <option key={station.id} value={station.id}>{station.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
-          {query.isLoading ? <LoadingSpinner /> : query.isError ? (
-            <ErrorState message={extractError(query.error)} onRetry={query.refetch} />
-          ) : (
-            <>
-              <DataTable rows={query.data?.data || []} columns={columns} emptyMessage="No reports generated yet." />
-              <Pagination meta={query.data?.meta} onPageChange={setPage} />
-            </>
-          )}
+          <div className="card overflow-hidden">
+            <div className="border-b border-slate-200 px-4 py-3">
+              <h2 className="text-sm font-semibold text-slate-900">Generation history</h2>
+            </div>
+            {query.isLoading ? <LoadingSpinner /> : query.isError ? (
+              <ErrorState message={extractError(query.error)} onRetry={query.refetch} />
+            ) : (
+              <>
+                <DataTable rows={query.data?.data || []} columns={columns} emptyMessage="No reports match these filters." />
+                <Pagination meta={query.data?.meta} onPageChange={setPage} />
+              </>
+            )}
+          </div>
+        </>
+      )}
+
+      {previewOpen && previewPayload && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-900/50" onClick={() => setPreviewOpen(false)} />
+          <div className="relative w-full max-w-lg rounded-lg bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold">Report preview</h2>
+              <button type="button" className="text-slate-400 hover:text-slate-700" onClick={() => setPreviewOpen(false)}>✕</button>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">Check the details before generating.</p>
+            <dl className="mt-4 space-y-2 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-slate-500">Report</dt>
+                <dd className="text-right font-medium text-slate-800">{activeCategory.items.find(([v]) => v === reportType)?.[1] || reportType}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-slate-500">Station</dt>
+                <dd className="text-right font-medium text-slate-800">
+                  {previewPayload.station_id
+                    ? stations.find((s) => s.id === previewPayload.station_id)?.name
+                    : isComparison
+                      ? `${previewPayload.station_ids.length} selected: ${previewPayload.station_ids.map((id) => stations.find((s) => s.id === id)?.name).join(', ')}`
+                      : 'All stations'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-slate-500">Period</dt>
+                <dd className="text-right font-medium text-slate-800">
+                  {previewPayload.date_from
+                    ? `${previewPayload.date_from.slice(0, 10)} → ${previewPayload.date_to?.slice(0, 10) || 'ongoing'}`
+                    : isFull ? `Q${quarter} ${reportingYear}` : 'Default period'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-slate-500">Parameters</dt>
+                <dd className="text-right font-medium text-slate-800">
+                  {previewPayload.measurement_type_ids.length
+                    ? `${previewPayload.measurement_type_ids.length} selected`
+                    : 'All parameters'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-slate-500">Format</dt>
+                <dd className="text-right font-medium text-slate-800 uppercase">{previewPayload.file_format}</dd>
+              </div>
+            </dl>
+            <p className="mt-4 rounded border border-brand-100 bg-brand-50 p-3 text-xs text-brand-800">
+              Every report includes a data-quality statement, statistical summaries and figures computed from stored measurements.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" className="btn-secondary" onClick={() => setPreviewOpen(false)}>Back</button>
+              <button type="button" className="btn-primary" disabled={mutation.isPending}
+                onClick={() => { setPreviewOpen(false); mutation.mutate(previewPayload) }}>
+                Generate
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

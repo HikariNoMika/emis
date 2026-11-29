@@ -78,6 +78,22 @@ def seed_defaults():
         )
     from app.models import SystemSetting
 
+    if SystemSetting.query.filter_by(key="report_header").first() is None:
+        db.session.add(SystemSetting(
+            key="report_header",
+            value={
+                "agency_lines": [
+                    "Republic of the Philippines",
+                    "Department of Environment and Natural Resources",
+                    "OFFICE OF THE REGIONAL EXECUTIVE DIRECTOR",
+                    "Region XII, Aurora Street, City of Koronadal, South Cotabato",
+                ],
+                "for_line": "The Regional Executive Director, DENR Region XII",
+                "thru_line": "Chief, Conservation and Development Division",
+                "from_line": "The Watershed Monitoring Team",
+            },
+            description="Agency letterhead and memo lines used in the Full report.",
+        ))
     if SystemSetting.query.filter_by(key="enforce_mfa_on_first_login").first() is None:
         db.session.add(SystemSetting(
             key="enforce_mfa_on_first_login",

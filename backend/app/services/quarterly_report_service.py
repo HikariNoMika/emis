@@ -280,12 +280,9 @@ def build_docx(year, quarter, title=None, date_from=None, date_to=None, period_l
     style.font.name = "Times New Roman"
     style.font.size = Pt(11)
 
-    for line in (
-        "Republic of the Philippines",
-        "Department of Environment and Natural Resources",
-        "OFFICE OF THE REGIONAL EXECUTIVE DIRECTOR",
-        "Region XII, Aurora Street, City of Koronadal, South Cotabato",
-    ):
+    from app.services.report_service import report_header
+    header = report_header()
+    for line in header.get("agency_lines", []):
         p = doc.add_paragraph(line)
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
@@ -294,9 +291,9 @@ def build_docx(year, quarter, title=None, date_from=None, date_to=None, period_l
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.runs[0].bold = True
     doc.add_paragraph(f"Date: {datetime.now().strftime('%B %d, %Y')}")
-    doc.add_paragraph("FOR:    The Regional Executive Director, DENR Region XII")
-    doc.add_paragraph("THRU:   Chief, Conservation and Development Division")
-    doc.add_paragraph("FROM:   The Watershed Monitoring Team")
+    doc.add_paragraph(f"FOR:    {header.get('for_line', '')}")
+    doc.add_paragraph(f"THRU:   {header.get('thru_line', '')}")
+    doc.add_paragraph(f"FROM:   {header.get('from_line', '')}")
     doc.add_paragraph()
     subject = doc.add_paragraph()
     subject.add_run("SUBJECT: ").bold = True
