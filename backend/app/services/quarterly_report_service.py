@@ -179,20 +179,27 @@ def build_docx(year, quarter, title=None, date_from=None, date_to=None, period_l
     ).group_by(Measurement.measurement_type_id).all()
     stats = {row[0]: row for row in stats_rows}
 
-    # ---- Extremes with station and timestamp -------------------------------
+    # ---- Extremes per station with timestamp -------------------------------
+    # One highest and one lowest reading for every station that has data for
+    # the parameter, instead of a single global extreme.
     extremes = {}
     for code in KEY_CODES:
         item = types.get(code)
         if not item:
             continue
-        for label, order in (("max", Measurement.normalized_value.desc()),
-                             ("min", Measurement.normalized_value.asc())):
-            record = (
-                base_query.filter(Measurement.measurement_type_id == item.id,
-                                  Measurement.normalized_value.isnot(None))
-                .order_by(order).first()
-            )
-            extremes[(code, label)] = record
+        for station in stations:
+            for label, order in (("Highest", Measurement.normalized_value.desc()),
+                                 ("Lowest", Measurement.normalized_value.asc())):
+                record = (
+                    base_query.filter(
+                        Measurement.measurement_type_id == item.id,
+                        Measurement.station_id == station.id,
+                        Measurement.normalized_value.isnot(None),
+                    )
+                    .order_by(order).first()
+                )
+                if record is not None:
+                    extremes[(code, station.id, label)] = record
 
     # ---- Observations grouped by type, station and time -------------------
     series = defaultdict(lambda: defaultdict(list))
@@ -321,24 +328,33 @@ def build_docx(year, quarter, title=None, date_from=None, date_to=None, period_l
             for type_id, row in sorted(stats.items(), key=lambda pair: pair[1][0])
             if type_id in types_by_id])
 
-    _heading(doc, "Highest and lowest recorded values", 2)
+    _heading(doc, "Highest and lowest recorded values by station", 2)
+    doc.add_paragraph(
+        "For each parameter, the highest and lowest stored readings are listed "
+        "for every station that has data in the reporting period."
+    )
     for code in KEY_CODES:
         item = types.get(code)
         if not item:
             continue
-        high, low = extremes.get((code, "max")), extremes.get((code, "min"))
-        if high is None and low is None:
+        rows = []
+        for station in stations:
+            high = extremes.get((code, station.id, "Highest"))
+            low = extremes.get((code, station.id, "Lowest"))
+            if high is None and low is None:
+                continue
+            rows.append([
+                station.name,
+                _fmt(high.normalized_value) if high else "-",
+                _when(high.observation_time) if high else "-",
+                _fmt(low.normalized_value) if low else "-",
+                _when(low.observation_time) if low else "-",
+            ])
+        if not rows:
             continue
         _heading(doc, f"{item.name} ({item.unit})", 3)
-        rows = []
-        for label, record in (("Highest", high), ("Lowest", low)):
-            if record is None:
-                continue
-            station = db.session.get(Station, record.station_id)
-            rows.append([label, _fmt(record.normalized_value),
-                         station.name if station else record.station_id,
-                         _when(record.observation_time)])
-        _table(doc, ["Category", "Value", "Station", "Observed at (UTC)"], rows)
+        _table(doc, ["Station", "Highest", "Highest at (UTC)",
+                     "Lowest", "Lowest at (UTC)"], rows)
 
         chart = _trend_figure(
             trend_series(code), f"{item.name} trend", item.unit
