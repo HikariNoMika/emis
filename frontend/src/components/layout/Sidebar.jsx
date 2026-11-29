@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ClipboardList,
   Database,
+  Droplets,
   FileBarChart,
   LayoutDashboard,
   Map,
@@ -37,6 +38,12 @@ const NAV_ITEMS = [
     icon: CloudSun,
     available: true,
     dropdown: 'aws',
+  },
+  {
+    label: 'CTD Station',
+    icon: Droplets,
+    available: true,
+    dropdown: 'ctd',
   },
   // Temporarily hidden — set hidden:false (and restore the icon import) to add back.
   { label: 'Latest Monitoring', to: '/latest', hidden: true },
@@ -70,9 +77,11 @@ export default function Sidebar({ collapsed, onToggle }) {
   const stations = stationsQuery.data?.data || []
   const [awsOpen, setAwsOpen] = useState(false)
   const [awlsOpen, setAwlsOpen] = useState(false)
+  const [ctdOpen, setCtdOpen] = useState(false)
   const location = useLocation()
   const awsActive = location.pathname.startsWith('/aws')
   const awlsActive = location.pathname.startsWith('/awls')
+  const ctdActive = location.pathname.startsWith('/ctd')
 
   return (
     <aside
@@ -119,14 +128,21 @@ export default function Sidebar({ collapsed, onToggle }) {
           }
 
           if (item.dropdown) {
-            const isAwls = item.dropdown === 'awls'
-            const isAws = !isAwls
-            const isOpen = isAwls ? awlsOpen : awsOpen
+            const which = item.dropdown // 'aws' | 'awls' | 'ctd'
+            const isAwls = which === 'awls'
+            const isCtd = which === 'ctd'
+            const isAws = which === 'aws'
+            const isOpen = isAwls ? awlsOpen : isCtd ? ctdOpen : awsOpen
             const toggle = isAwls
               ? () => setAwlsOpen((open) => !open)
-              : () => setAwsOpen((open) => !open)
-            const active = isAwls ? awlsActive : awsActive
+              : isCtd
+                ? () => setCtdOpen((open) => !open)
+                : () => setAwsOpen((open) => !open)
+            const active = isAwls ? awlsActive : isCtd ? ctdActive : awsActive
             const namnama = findStationByName(stations, 'NAMNAMA')
+            const ctdStation = (stations || []).find((station) =>
+              station.station_code?.toLowerCase().startsWith('z6-'),
+            )
 
             return (
               <div key={item.label}>
@@ -182,6 +198,35 @@ export default function Sidebar({ collapsed, onToggle }) {
                           </NavLink>
                         )
                       })
+                    ) : isCtd ? (
+                      ctdStation ? (
+                        <NavLink
+                          to="/ctd"
+                          title={ctdStation.name}
+                          className={({ isActive }) =>
+                            `block rounded px-2 py-1.5 text-xs transition ${
+                              isActive
+                                ? 'bg-brand-600 text-white'
+                                : 'text-brand-100/70 hover:bg-white/10 hover:text-white'
+                            }`
+                          }
+                        >
+                          <span className="block truncate">Sto Niño</span>
+                          <span className="block truncate text-[10px] text-brand-100/50">
+                            {ctdStation.station_code}
+                          </span>
+                        </NavLink>
+                      ) : (
+                        <div
+                          title="Create or import the ZENTRA CTD station first."
+                          className="rounded px-2 py-1.5 text-xs text-brand-100/40"
+                        >
+                          <span className="block truncate">Sto Niño</span>
+                          <span className="block truncate text-[10px] text-brand-100/30">
+                            Awaiting import
+                          </span>
+                        </div>
+                      )
                     ) : !namnama ? (
                       <div
                         title="Upload a water-level CSV for NAMNAMA from Data Management."

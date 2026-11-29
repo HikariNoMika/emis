@@ -4,6 +4,7 @@ import AlertsPage from './pages/AlertsPage'
 import AnalyticsPage from './pages/AnalyticsPage'
 import AuditLogsPage from './pages/AuditLogsPage'
 import BranchReportsPage from './pages/BranchReportsPage'
+import CtdPage from './pages/CtdPage'
 import AwlsPage from './pages/AwlsPage'
 import AwsStationPage from './pages/AwsStationPage'
 import AwsUploadPage from './pages/AwsUploadPage'
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="aws/new" element={<AwsUploadPage />} />
           <Route path="aws/:stationId" element={<AwsStationPage />} />
           <Route path="awls" element={<AwlsPage />} />
+          <Route path="ctd" element={<CtdPage />} />
           <Route path="latest" element={<LatestMonitoringPage />} />
           <Route path="comparison" element={<ComparisonPage />} />
           <Route path="health" element={<StationHealthPage />} />
