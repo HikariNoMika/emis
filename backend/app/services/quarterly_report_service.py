@@ -7,7 +7,7 @@ Every number is computed from stored measurements at generation time.
 """
 
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from statistics import StatisticsError, correlation, fmean
 
@@ -107,6 +107,7 @@ def _trend_figure(series_by_station, title, ylabel):
         ax.plot(days, [values[day] for day in days], label=name, linewidth=1.1)
     ax.set_title(title)
     ax.set_ylabel(ylabel)
+    ax.set_ylim(bottom=0)  # y-axis always starts at zero
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8, loc="best")
     fig.autofmt_xdate()
@@ -121,6 +122,7 @@ def _bar_figure(labels, values, title, ylabel):
     ax.bar(labels, values, color="#4472C4")
     ax.set_title(title)
     ax.set_ylabel(ylabel)
+    ax.set_ylim(bottom=0)
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
     return _image(fig)
@@ -134,14 +136,24 @@ def _scatter_figure(xs, ys, title, xlabel, ylabel):
     ax.set_title(title)
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
+    ax.set_ylim(bottom=0)
     ax.grid(alpha=0.3)
     fig.tight_layout()
     return _image(fig)
 
 
-def build_docx(year, quarter, title=None):
-    """Return the report as .docx bytes for the given year and quarter."""
+def build_docx(year, quarter, title=None, date_from=None, date_to=None, period_label=None):
+    """Return the report as .docx bytes.
+
+    Uses the given quarter by default; explicit date_from/date_to (aware UTC
+    datetimes) override the period so any custom range can be reported.
+    """
     start, end = quarter_bounds(year, quarter)
+    if date_from is not None:
+        start = date_from
+    if date_to is not None:
+        # Inclusive end date -> exclusive upper bound (next day).
+        end = date_to + timedelta(days=1) if getattr(date_to, "hour", 0) == 0 else date_to
     all_types = MeasurementType.query.all()
     types = {item.code: item for item in all_types}
     types_by_id = {item.id: item for item in all_types}
@@ -281,7 +293,7 @@ def build_docx(year, quarter, title=None):
     doc.add_paragraph()
     subject = doc.add_paragraph()
     subject.add_run("SUBJECT: ").bold = True
-    subject.add_run(title or f"Q{quarter} {year} Data Analysis Report")
+    subject.add_run(period_label or title or f"Q{quarter} {year} Data Analysis Report")
 
     _heading(doc, "INTRODUCTION", 2)
     doc.add_paragraph(

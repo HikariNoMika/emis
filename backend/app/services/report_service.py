@@ -474,6 +474,71 @@ def _build_pdf(path, title, payload, date_from, date_to, data):
     document.build(story)
 
 
+def _build_docx(path, title, date_from, date_to, data):
+    """Generic Word document for any report type (charts, summary, readings)."""
+    from docx import Document
+    from docx.shared import Inches
+
+    doc = Document()
+    doc.add_heading(title, 0)
+    station = data.get("station")
+    doc.add_paragraph(
+        f"Station: {station.name} ({station.station_code})" if station
+        else "Station: All stations"
+    )
+    doc.add_paragraph(
+        f"Reporting period: {to_iso(date_from)} to {to_iso(date_to)}"
+    )
+    doc.add_paragraph(f"Generated: {to_iso(utcnow())}")
+    doc.add_paragraph(
+        "Values are preserved source readings. Missing readings are never counted as zero."
+    )
+
+    sections = data.get("sections") or []
+    # Statistical summary table.
+    doc.add_heading("Statistical summary", level=1)
+    cols = ["Parameter", "Unit", "Min", "Max", "Average", "Median", "Std dev", "Total", "N", "Missing"]
+    table = doc.add_table(rows=1, cols=len(cols))
+    table.style = "Table Grid"
+    for i, c in enumerate(cols):
+        table.rows[0].cells[i].text = c
+    for section in sections:
+        s = section.get("statistics") or {}
+        row = table.add_row().cells
+        values = [
+            s.get("name") or s.get("code", ""), s.get("unit") or "",
+            s.get("min"), s.get("max"), s.get("average"), s.get("median"),
+            s.get("std_dev"), s.get("total"), s.get("observations"),
+            s.get("missing_records"),
+        ]
+        for i, value in enumerate(values):
+            row[i].text = "" if value is None else str(value)
+
+    # Charts with y-axis starting at zero, one per parameter that has points.
+    doc.add_heading("Trends", level=1)
+    charted = False
+    for section in sections:
+        points = section.get("points") or []
+        if not points:
+            continue
+        try:
+            from app.services.quarterly_report_service import _trend_figure
+            image = _trend_figure(
+                {station.name if station else "Station": points},
+                section["type"].name,
+                section["type"].unit or "",
+            )
+            if image:
+                doc.add_picture(image, width=Inches(6.4))
+                charted = True
+        except Exception:
+            pass
+    if not charted:
+        doc.add_paragraph("No readings with trend data in the selected period.")
+
+    doc.save(path)
+
+
 def _build_xlsx(path, title, payload, date_from, date_to, data):
     from openpyxl import Workbook
     from openpyxl.styles import Font
@@ -938,7 +1003,20 @@ def _generate(payload, user_id, job_id, report_progress):
     file_name = f"report_{uuid.uuid4().hex[:12]}.{extension}"
     file_path = os.path.join(report_folder, file_name)
 
-    if payload["report_type"] == "station_full":
+    if payload["report_type"] == "quarterly_analysis":
+        from app.services import quarterly_report_service
+        label = (
+            f"{date_from.strftime('%B %d, %Y')} to {date_to.strftime('%B %d, %Y')}"
+            if date_from and date_to else None
+        )
+        with open(file_path, "wb") as handle:
+            handle.write(quarterly_report_service.build_docx(
+                year, quarter, title,
+                date_from=date_from, date_to=date_to, period_label=label,
+            ))
+    elif extension == "docx":
+        _build_docx(file_path, title, date_from, date_to, data)
+    elif payload["report_type"] == "station_full":
         if extension == "pdf":
             _build_station_pdf(file_path, title, date_from, date_to, data)
         else:
@@ -948,10 +1026,6 @@ def _generate(payload, user_id, job_id, report_progress):
             _build_comparison_pdf(file_path, title, date_from, date_to, data)
         else:
             _build_comparison_xlsx(file_path, title, date_from, date_to, data)
-    elif payload["report_type"] == "quarterly_analysis":
-        from app.services import quarterly_report_service
-        with open(file_path, "wb") as handle:
-            handle.write(quarterly_report_service.build_docx(year, quarter, title))
     elif extension == "pdf":
         _build_pdf(file_path, title, payload, date_from, date_to, data)
     else:

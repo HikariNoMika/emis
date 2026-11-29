@@ -155,6 +155,14 @@ export default function ReportsPage() {
                   </select>
                 </div>
                 <div>
+                  <label className="label">Date from (optional)</label>
+                  <input className="input" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+                </div>
+                <div>
+                  <label className="label">Date to (optional)</label>
+                  <input className="input" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+                </div>
+                <div>
                   <label className="label">Format</label>
                   <input className="input bg-slate-50" value="Word (.docx)" disabled readOnly />
                 </div>
@@ -179,6 +187,7 @@ export default function ReportsPage() {
                   <select className="input" value={format} onChange={(event) => setFormat(event.target.value)}>
                     <option value="pdf">PDF</option>
                     <option value="xlsx">Excel (.xlsx)</option>
+                    <option value="docx">Word (.docx)</option>
                   </select>
                 </div>
                 <div>
