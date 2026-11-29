@@ -3,6 +3,7 @@
 export const STATION_TYPES = [
   { value: 'AWS', label: 'Automated Weather Station (AWS)' },
   { value: 'AWLS', label: 'Automated Water Level Station (AWLS)' },
+  { value: 'CTD', label: 'CTD Sensor Station (conductivity, temperature, depth)' },
 ]
 
 export function stationTypeLabel(value) {

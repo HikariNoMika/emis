@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import UploadWizard from '../components/uploads/UploadWizard'
 import DataTable from '../components/ui/DataTable'
 import ErrorState from '../components/ui/ErrorState'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
@@ -17,14 +18,12 @@ import { STATION_TYPES } from '../utils/stations'
 
 export default function DataManagementPage() {
   const queryClient = useQueryClient()
-  const [file, setFile] = useState(null)
-  const [stationId, setStationId] = useState('')
-  const [destinationType, setDestinationType] = useState('AWS')
   const [page, setPage] = useState(1)
   const [selectedBatch, setSelectedBatch] = useState(null)
   const [notice, setNotice] = useState('')
   const [draftMapping, setDraftMapping] = useState(null)
   const [activeBatchId, setActiveBatchId] = useState(null)
+  const [wizardOpen, setWizardOpen] = useState(false)
 
   const importsQuery = useImports({ page, per_page: 15 })
   const stationsQuery = useStations({ page: 1, per_page: 100 })
@@ -42,16 +41,6 @@ export default function DataManagementPage() {
     queryClient.invalidateQueries({ queryKey: ['stations'] })
     queryClient.invalidateQueries({ queryKey: ['measurements'] })
   }
-
-  const uploadMutation = useMutation({
-    mutationFn: (formData) => importService.upload(formData),
-    onSuccess: (batch) => {
-      invalidateAll()
-      setFile(null)
-      setNotice(`File "${batch.original_filename}" was inspected (${batch.total_rows} rows). Review the mapping below.`)
-      setSelectedBatch(batch)
-    },
-  })
 
   const resetMutation = useMutation({
     mutationFn: (id) => importService.reset(id),
@@ -85,16 +74,6 @@ export default function DataManagementPage() {
     },
     onError: () => setActiveBatchId(null),
   })
-
-  const handleUpload = (event) => {
-    event.preventDefault()
-    if (!file) return
-    const formData = new FormData()
-    formData.append('file', file)
-    if (stationId) formData.append('station_id', stationId)
-    formData.append('station_type', destinationType)
-    uploadMutation.mutate(formData)
-  }
 
   const openPreview = (batch) => {
     setSelectedBatch(batch)
@@ -152,47 +131,16 @@ export default function DataManagementPage() {
         </div>
       )}
 
-      <div className="card mb-6 p-5">
-        <h2 className="mb-4 text-sm font-semibold text-slate-900">Upload monitoring file</h2>
-        <form onSubmit={handleUpload} className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="flex-1">
-            <label className="label" htmlFor="import-file">Excel (.xlsx) or CSV file</label>
-            <input
-              id="import-file"
-              type="file"
-              accept=".xlsx,.xlsm,.csv"
-              className="input"
-              onChange={(event) => setFile(event.target.files?.[0] || null)}
-            />
-          </div>
-          <div className="sm:w-64">
-            <label className="label" htmlFor="import-destination">Destination type</label>
-            <select id="import-destination" className="input" value={destinationType}
-              onChange={(event) => { setDestinationType(event.target.value); setStationId('') }}>
-              {STATION_TYPES.map((type) => (
-                <option key={type.value} value={type.value}>{type.label}</option>
-              ))}
-            </select>
-          </div>
-          <div className="sm:w-64">
-            <label className="label" htmlFor="import-station">Station (optional if detected)</label>
-            <select id="import-station" className="input" value={stationId}
-              onChange={(event) => setStationId(event.target.value)}>
-              <option value="">Auto-detect from metadata</option>
-              {(stationsQuery.data?.data || [])
-                .filter((station) => (station.station_type || 'AWS') === destinationType)
-                .map((station) => (
-                  <option key={station.id} value={station.id}>{station.station_code} — {station.name}</option>
-                ))}
-            </select>
-          </div>
-          <button type="submit" className="btn-primary" disabled={!file || uploadMutation.isPending}>
-            {uploadMutation.isPending ? 'Inspecting…' : 'Upload & inspect'}
-          </button>
-        </form>
-        {uploadMutation.isError && (
-          <p className="mt-3 text-sm text-red-600">{extractError(uploadMutation.error)}</p>
-        )}
+      <div className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-5">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">Upload monitoring file</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Pick the station, inspect the file, and review the detected station before importing.
+          </p>
+        </div>
+        <button type="button" className="btn-primary" onClick={() => setWizardOpen(true)}>
+          Upload data
+        </button>
       </div>
 
       <div className="card overflow-hidden">
@@ -430,6 +378,22 @@ export default function DataManagementPage() {
             </div>
           )}
         </Modal>
+      )}
+
+      {wizardOpen && (
+        <UploadWizard
+          onClose={() => setWizardOpen(false)}
+          onComplete={(result) => {
+            setWizardOpen(false)
+            invalidateAll()
+            setNotice(
+              result?.queued
+                ? 'Large import queued for background processing.'
+                : `Imported ${result?.summary?.imported_rows ?? 0} readings. ` +
+                  `${result?.summary?.duplicate_rows ?? 0} duplicates skipped.`,
+            )
+          }}
+        />
       )}
     </div>
   )

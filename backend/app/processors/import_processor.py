@@ -192,6 +192,16 @@ def build_preview(batch, limit=50):
     mapping = batch.column_mapping or {}
     station = db.session.get(Station, mapping.get("station_id")) if mapping.get("station_id") else None
     rows = _parsed_rows(batch, limit=limit)
+    # Identity recovered from the file itself (Metadata sheet / filename). The
+    # upload wizard compares this with the chosen station before importing.
+    meta_station = (mapping.get("metadata") or {}).get("station") or {}
+    detected = {
+        "code": meta_station.get("code"),
+        "name": meta_station.get("name"),
+        "device_serial": meta_station.get("device_serial"),
+    } if meta_station else None
+    if detected and not any(detected.values()):
+        detected = None
     return {
         "batch_id": batch.id,
         "status": batch.status,
@@ -200,7 +210,9 @@ def build_preview(batch, limit=50):
             "id": station.id,
             "name": station.name,
             "station_code": station.station_code,
+            "station_type": station.station_type,
         } if station else None,
+        "detected_station": detected,
         "rows": rows,
         "row_count": len(rows),
         "total_rows": batch.total_rows,

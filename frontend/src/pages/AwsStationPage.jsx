@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import TrendChart from '../components/charts/TrendChart'
+import UploadWizard from '../components/uploads/UploadWizard'
 import StationForm from '../components/forms/StationForm'
 import DataTable from '../components/ui/DataTable'
 import ReportProgressBar from '../components/ui/ReportProgressBar'
@@ -68,7 +69,6 @@ export default function AwsStationPage({
   const [clearNotice, setClearNotice] = useState('')
   const [editOpen, setEditOpen] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)
-  const [uploadFile, setUploadFile] = useState(null)
   const [uploadNotice, setUploadNotice] = useState('')
   const [reportNotice, setReportNotice] = useState('')
   const [reportJobId, setReportJobId] = useState('')
@@ -116,29 +116,15 @@ export default function AwsStationPage({
     },
   })
 
-  const uploadMutation = useMutation({
-    mutationFn: async (file) => {
-      const formData = new FormData()
-      formData.append('file', file)
-      // Lock this import to the station shown on this page.
-      formData.append('station_id', stationId)
-      const batch = await importService.upload(formData)
-      const result = await importService.process(batch.id)
-      return { batch, result }
-    },
-    onSuccess: ({ result }) => {
-      setUploadOpen(false)
-      setUploadFile(null)
-      queryClient.invalidateQueries({ queryKey: ['measurements'] })
-      queryClient.invalidateQueries({ queryKey: ['imports'] })
-      queryClient.invalidateQueries({ queryKey: ['stations', stationId] })
-      const summary = result?.summary || {}
-      setUploadNotice(
-        `Import complete: ${summary.imported_rows ?? 0} new readings, ` +
-        `${summary.duplicate_rows ?? 0} duplicates skipped.`,
-      )
-    },
-  })
+  function handleUploadComplete(result) {
+    setUploadOpen(false)
+    queryClient.invalidateQueries({ queryKey: ['stations', stationId] })
+    const summary = result?.summary || {}
+    setUploadNotice(
+      `Import complete: ${summary.imported_rows ?? 0} new readings, ` +
+      `${summary.duplicate_rows ?? 0} duplicates skipped.`,
+    )
+  }
 
   const reportMutation = useMutation({
     mutationFn: () => {
@@ -846,36 +832,11 @@ export default function AwsStationPage({
       )}
 
       {uploadOpen && (
-        <Modal
-          title={`Upload data for ${station.name}`}
-          description="The file is locked to this station."
+        <UploadWizard
+          initialStationId={stationId}
           onClose={() => setUploadOpen(false)}
-          footer={<>
-            <button type="button" className="btn-secondary" onClick={() => setUploadOpen(false)}
-              disabled={uploadMutation.isPending}>Cancel</button>
-            <button type="button" className="btn-primary"
-              disabled={!uploadFile || uploadMutation.isPending}
-              onClick={() => uploadMutation.mutate(uploadFile)}>
-              {uploadMutation.isPending ? 'Uploading & importing…' : 'Upload & import'}
-            </button>
-          </>}
-        >
-          <label className="label" htmlFor="aws-upload-file">Excel or CSV file</label>
-          <input
-            id="aws-upload-file"
-            type="file"
-            accept=".xlsx,.xlsm,.csv"
-            className="input"
-            onChange={(event) => setUploadFile(event.target.files?.[0] || null)}
-          />
-          <p className="mt-2 text-xs text-slate-500">
-            Station: <strong>{station.name}</strong> ({station.station_code}).
-            Existing readings are never overwritten; duplicates are skipped.
-          </p>
-          {uploadMutation.isError && (
-            <p className="mt-2 text-sm text-red-600">{extractError(uploadMutation.error)}</p>
-          )}
-        </Modal>
+          onComplete={handleUploadComplete}
+        />
       )}
     </div>
   )

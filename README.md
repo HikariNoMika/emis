@@ -475,6 +475,18 @@ docker compose -f docker-compose.server.yml --profile init-db run --rm --build i
 docker compose -f docker-compose.server.yml restart backend celery
 ```
 
+### Tagging the CTD station
+
+The ZENTRA logger (`z6-...`) used to be named "Sto Nino" and typed AWS, which
+made it easy to confuse with the AWS site `06-02485`. Run this once after a
+restore or on the server to rename it "Sto Niño (CTD)" and set its type to CTD
+(it is safe to run repeatedly):
+```bash
+cd backend
+python scripts/set_ctd_station.py
+```
+With Docker: `docker compose -f docker-compose.server.yml exec backend python scripts/set_ctd_station.py`
+
 If the migration reports `Source SQLite file not found`, check the mounted path:
 ```bash
 ls -lh backend/emis_dev.db

@@ -211,7 +211,7 @@ export default function Sidebar({ collapsed, onToggle }) {
                             }`
                           }
                         >
-                          <span className="block truncate">Sto Niño</span>
+                          <span className="block truncate">{ctdStation.name}</span>
                           <span className="block truncate text-[10px] text-brand-100/50">
                             {ctdStation.station_code}
                           </span>
