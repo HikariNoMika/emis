@@ -1,5 +1,7 @@
 """Sensor business logic and health calculation."""
 
+from datetime import timezone
+
 from app.extensions import db
 from app.models import (
     MaintenanceRecord,
@@ -112,9 +114,11 @@ def sensor_health(sensor):
     now = utcnow()
     freshness_minutes = None
     if latest and latest.observation_time:
-        freshness_minutes = int(
-            (now - latest.observation_time).total_seconds() // 60
-        )
+        observed = latest.observation_time
+        # SQLite may return naive datetimes; treat them as UTC (as stored).
+        if observed.tzinfo is None:
+            observed = observed.replace(tzinfo=timezone.utc)
+        freshness_minutes = int((now - observed).total_seconds() // 60)
 
     maintenance_count = MaintenanceRecord.query.filter_by(sensor_id=sensor.id).count()
     calibration_due = (

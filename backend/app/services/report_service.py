@@ -1037,10 +1037,20 @@ def _generate(payload, user_id, job_id, report_progress):
     if job_id:
         report_progress.update(job_id, step=0, message="Gathering measurements…")
 
+    from app.services import report_content_service
+
+    specialized = report_content_service.build_content(
+        payload["report_type"], payload, date_from, date_to
+    )
     if payload["report_type"] == "station_full":
         data = _gather_station_report(payload, date_from, date_to, step)
     elif payload["report_type"] == "station_comparison":
         data = _gather_comparison_report(payload, date_from, date_to, step)
+    elif specialized is not None:
+        data = report_content_service.append_quality_notes(
+            specialized, db.session.get(Station, payload.get("station_id"))
+            if payload.get("station_id") else None,
+        )
     else:
         data = _gather_data(payload, date_from, date_to)
 
@@ -1065,6 +1075,13 @@ def _generate(payload, user_id, job_id, report_progress):
                 year, quarter, title,
                 date_from=date_from, date_to=date_to, period_label=label,
             ))
+    elif specialized is not None:
+        from app.services import report_renderer
+        report_renderer.render(
+            file_path, extension, data, title, date_from, date_to,
+            db.session.get(Station, payload.get("station_id"))
+            if payload.get("station_id") else None,
+        )
     elif extension == "docx":
         _build_docx(file_path, title, date_from, date_to, data)
     elif payload["report_type"] == "station_full":
