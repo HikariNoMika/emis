@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
   AlertTriangle,
-  ChevronDown,
   Clock3,
   Database,
   HelpCircle,
@@ -11,21 +10,15 @@ import {
   Wifi,
 } from 'lucide-react'
 import TrendChart from '../components/charts/TrendChart'
-import EmptyState from '../components/ui/EmptyState'
 import ErrorState from '../components/ui/ErrorState'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
 import PageHeader from '../components/ui/PageHeader'
 import SearchableSelect from '../components/ui/SearchableSelect'
-import StatusBadge from '../components/ui/StatusBadge'
 import SummaryCard from '../components/ui/SummaryCard'
 import {
   useDashboardSummary,
   useDataProgress,
-  useEnvironmentalSummary,
-  useRecentAlerts,
-  useStationStatus,
 } from '../hooks/useDashboard'
-import { useAccomplishmentSummary } from '../hooks/useAccomplishment'
 import { useTrends } from '../hooks/useMeasurements'
 import { useMeasurementTypes } from '../hooks/useSensors'
 import { useStations } from '../hooks/useStations'
@@ -36,30 +29,22 @@ function formatDateTime(value) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
-function formatValue(value, unit) {
-  if (value === null || value === undefined) return '—'
-  return `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}${
-    unit ? ` ${unit}` : ''
-  }`
-}
-
 export default function DashboardPage() {
   const summary = useDashboardSummary()
-  const environmental = useEnvironmentalSummary()
-  const stations = useStationStatus()
-  const alerts = useRecentAlerts()
 
-  // Data-processing progress and accomplishment highlights for the current year.
+  // Data-processing progress for the current year.
   const currentYear = new Date().getFullYear()
   const [progressYear, setProgressYear] = useState(currentYear)
   const dataProgress = useDataProgress(progressYear)
-  const accomplishment = useAccomplishmentSummary(progressYear)
 
   // Chart controls. Values are always fetched from the API.
   const [chartStation, setChartStation] = useState('')
-  const [latestOpen, setLatestOpen] = useState(true)
   const [interval, setInterval] = useState(60)
-  const [days, setDays] = useState(3650) // default: show all imported history
+  const [rangeMode, setRangeMode] = useState('year')
+  const [chartYear, setChartYear] = useState(currentYear)
+  const [chartQuarter, setChartQuarter] = useState(1)
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
   const [extraTypeIds, setExtraTypeIds] = useState([])
   const typesQuery = useMeasurementTypes()
   const stationsQuery = useStations({ page: 1, per_page: 100 })
@@ -81,20 +66,33 @@ export default function DashboardPage() {
         .map((type) => ({ value: type.id, label: type.name, description: type.unit })),
     }))
     .filter((group) => group.options.length > 0)
-  // Prefer a station that actually has recent measurements for the overview.
-  const stationWithData = (stations.data || []).find(
-    (station) => station.last_observation_time,
-  )
-  const selectedStationId = chartStation || stationWithData?.station_id || stationsQuery.data?.data?.[0]?.id
-  const dateFrom = useMemo(
-    () => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString(),
-    [days],
-  )
+  const selectedStationId = chartStation || stationsQuery.data?.data?.[0]?.id
+  // Default (no selection) = the whole current year.
+  const chartRange = useMemo(() => {
+    if (rangeMode === 'quarter') {
+      const startMonth = (chartQuarter - 1) * 3
+      return {
+        from: new Date(Date.UTC(chartYear, startMonth, 1)).toISOString(),
+        to: new Date(Date.UTC(chartYear, startMonth + 3, 1)).toISOString(),
+      }
+    }
+    if (rangeMode === 'custom' && customFrom) {
+      return {
+        from: new Date(`${customFrom}T00:00:00`).toISOString(),
+        ...(customTo ? { to: new Date(`${customTo}T23:59:59`).toISOString() } : {}),
+      }
+    }
+    return {
+      from: new Date(Date.UTC(chartYear, 0, 1)).toISOString(),
+      to: new Date(Date.UTC(chartYear + 1, 0, 1)).toISOString(),
+    }
+  }, [rangeMode, chartYear, chartQuarter, customFrom, customTo])
   const trendsQuery = useTrends({
     station_id: selectedStationId,
     measurement_type_ids: chartTypes.map((type) => type.id),
     interval_minutes: interval,
-    date_from: dateFrom,
+    date_from: chartRange.from,
+    ...(chartRange.to ? { date_to: chartRange.to } : {}),
   })
   // Hide parameters that have no readings for the selected station and range.
   const visibleCharts = (trendsQuery.data || []).filter(
@@ -165,8 +163,8 @@ export default function DashboardPage() {
             />
           </section>
 
-          {/* B. Data processing progress + accomplishment highlights */}
-          <div className="mt-6 grid gap-4 lg:grid-cols-2">
+          {/* B. Data processing progress */}
+          <div className="mt-6">
             <section className="card p-4">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <div>
@@ -232,120 +230,7 @@ export default function DashboardPage() {
               )}
             </section>
 
-            <section className="card p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-900">Accomplishment Highlights</h2>
-                  <p className="text-xs text-slate-500">
-                    Weighted quarterly scores for {progressYear}.
-                  </p>
-                </div>
-                <span className="text-xs text-slate-400">see Quarterly Accomplishment</span>
-              </div>
-              {accomplishment.isLoading ? (
-                <LoadingSpinner label="Loading accomplishment…" />
-              ) : accomplishment.isError ? (
-                <ErrorState message="Could not load accomplishment." onRetry={accomplishment.refetch} />
-              ) : (
-                <>
-                  <div className="mb-3 flex items-center gap-4">
-                    <div className="text-3xl font-semibold text-brand-700">
-                      {accomplishment.data?.annual?.overall != null
-                        ? `${Number(accomplishment.data.annual.overall).toFixed(1)}%`
-                        : '—'}
-                    </div>
-                    <p className="text-xs text-slate-500">Annual accomplishment</p>
-                  </div>
-                  <div className="grid grid-cols-4 gap-2">
-                    {[1, 2, 3, 4].map((number) => {
-                      const quarter = accomplishment.data?.quarters?.[`Q${number}`]
-                      return (
-                        <div key={number} className="rounded border border-slate-200 bg-slate-50 px-2 py-2 text-center">
-                          <p className="text-xs font-semibold text-slate-700">Q{number}</p>
-                          <p className="mt-1 text-sm font-medium text-slate-800">
-                            {quarter?.overall != null ? `${Number(quarter.overall).toFixed(1)}%` : '—'}
-                          </p>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </>
-              )}
-            </section>
           </div>
-
-          {/* C. Latest measurements */}
-          <section className="card mt-6 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setLatestOpen((open) => !open)}
-              className="flex w-full items-center justify-between border-b border-slate-200 px-4 py-3 text-left hover:bg-slate-50"
-              aria-expanded={latestOpen}
-            >
-              <span>
-                <span className="block text-sm font-semibold text-slate-900">
-                  Latest Environmental Measurements
-                </span>
-                <span className="block text-xs text-slate-500">
-                  Each row shows the station and observation time for that reading.
-                </span>
-              </span>
-              <span className="flex items-center gap-2 text-xs text-slate-500">
-                {environmental.data?.length ? `${environmental.data.length} parameters` : ''}
-                <ChevronDown
-                  size={18}
-                  className={`transition-transform ${latestOpen ? 'rotate-180' : ''}`}
-                />
-              </span>
-            </button>
-            {latestOpen && (
-              <>
-                {environmental.isLoading ? (
-                  <LoadingSpinner label="Loading measurements…" />
-                ) : environmental.isError ? (
-                  <ErrorState message="Could not load measurements." onRetry={environmental.refetch} />
-                ) : environmental.data?.length ? (
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-slate-200 text-sm">
-                      <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                        <tr>
-                          <th className="px-4 py-2">Parameter</th>
-                          <th className="px-4 py-2">Value</th>
-                          <th className="px-4 py-2">Station</th>
-                          <th className="px-4 py-2">Observed at</th>
-                          <th className="px-4 py-2">Quality</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {environmental.data.map((item, index) => (
-                          <tr key={`${item.measurement_type_code}-${index}`} className="hover:bg-slate-50">
-                            <td className="px-4 py-2 font-medium text-slate-800">
-                              {item.measurement_type_name || item.measurement_type_code}
-                            </td>
-                            <td className="px-4 py-2 tabular-nums">
-                              {formatValue(item.value, item.unit)}
-                            </td>
-                            <td className="px-4 py-2">
-                              {item.station_name ? `${item.station_name} (${item.station_code})` : '—'}
-                            </td>
-                            <td className="px-4 py-2 text-slate-600">{formatDateTime(item.observation_time)}</td>
-                            <td className="px-4 py-2"><StatusBadge status={item.quality_status} /></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="p-4">
-                    <EmptyState
-                      title="No measurements yet"
-                      description="Import an Excel or CSV file (Phase 3) to populate this table."
-                    />
-                  </div>
-                )}
-              </>
-            )}
-          </section>
 
           {/* C. Environmental trend charts */}
           <section className="card mt-6 p-4">
@@ -391,13 +276,47 @@ export default function DashboardPage() {
                     }]}
                   />
                 </div>
-                <select className="input-compact" value={days} onChange={(event) => setDays(Number(event.target.value))}>
-                  <option value={1}>Last 24 hours</option>
-                  <option value={7}>Last 7 days</option>
-                  <option value={30}>Last 30 days</option>
-                  <option value={365}>Last year</option>
-                  <option value={3650}>All dates</option>
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select className="input-compact" value={rangeMode}
+                    onChange={(event) => setRangeMode(event.target.value)}
+                    aria-label="Date range mode"
+                    title="Date range mode"
+                  >
+                    <option value="year">Whole year</option>
+                    <option value="quarter">By quarter</option>
+                    <option value="custom">Date range</option>
+                  </select>
+                  {rangeMode === 'year' && (
+                    <select className="input-compact" value={chartYear}
+                      onChange={(event) => setChartYear(Number(event.target.value))} aria-label="Year">
+                      {[currentYear, currentYear - 1, currentYear - 2, currentYear - 3].map((year) => (
+                        <option key={year} value={year}>{year}</option>
+                      ))}
+                    </select>
+                  )}
+                  {rangeMode === 'quarter' && (
+                    <>
+                      <select className="input-compact" value={chartYear}
+                        onChange={(event) => setChartYear(Number(event.target.value))} aria-label="Year">
+                        {[currentYear, currentYear - 1, currentYear - 2, currentYear - 3].map((year) => (
+                          <option key={year} value={year}>{year}</option>
+                        ))}
+                      </select>
+                      <select className="input-compact" value={chartQuarter}
+                        onChange={(event) => setChartQuarter(Number(event.target.value))} aria-label="Quarter">
+                        {[1, 2, 3, 4].map((value) => <option key={value} value={value}>Q{value}</option>)}
+                      </select>
+                    </>
+                  )}
+                  {rangeMode === 'custom' && (
+                    <>
+                      <input type="date" className="input-compact" value={customFrom}
+                        onChange={(event) => setCustomFrom(event.target.value)} title="From" aria-label="From date" />
+                      <input type="date" className="input-compact" value={customTo}
+                        onChange={(event) => setCustomTo(event.target.value)} title="To" aria-label="To date" />
+                    </>
+                  )}
+                </div>
                 <div className="w-36">
                   <SearchableSelect
                     value={interval}
@@ -426,7 +345,7 @@ export default function DashboardPage() {
                   No measurements for this station and date range
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Try “All dates”, choose another station, or import more data.
+                  Try a different year or quarter, choose another station, or import more data.
                 </p>
               </div>
             ) : (
@@ -446,54 +365,6 @@ export default function DashboardPage() {
             )}
           </section>
 
-          {/* D. Station status + recent alerts */}
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <section className="card overflow-hidden">
-              <div className="border-b border-slate-200 px-4 py-3">
-                <h2 className="text-sm font-semibold text-slate-900">Station Status</h2>
-              </div>
-              {stations.data?.length ? (
-                <div className="divide-y divide-slate-100">
-                  {stations.data.map((station) => (
-                    <div key={station.station_id} className="flex items-center justify-between gap-3 px-4 py-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-slate-800">
-                          {station.station_name}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Last observation: {formatDateTime(station.last_observation_time)}
-                        </p>
-                      </div>
-                      <StatusBadge status={station.operational_status} />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="p-4"><EmptyState title="No stations registered" /></div>
-              )}
-            </section>
-
-            <section className="card overflow-hidden">
-              <div className="border-b border-slate-200 px-4 py-3">
-                <h2 className="text-sm font-semibold text-slate-900">Recent Alerts</h2>
-              </div>
-              {alerts.data?.length ? (
-                <div className="divide-y divide-slate-100">
-                  {alerts.data.map((alert) => (
-                    <div key={alert.id} className="flex items-start justify-between gap-3 px-4 py-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-slate-800">{alert.title}</p>
-                        <p className="text-xs text-slate-500">{formatDateTime(alert.created_at)}</p>
-                      </div>
-                      <StatusBadge status={alert.severity} />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="p-4"><EmptyState title="No alerts" /></div>
-              )}
-            </section>
-          </div>
         </>
       )}
     </div>

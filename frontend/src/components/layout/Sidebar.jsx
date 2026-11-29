@@ -4,22 +4,17 @@ import { useStations } from '../../hooks/useStations'
 import { useAuth } from '../../context/AuthContext'
 import { findStationByName } from '../../utils/stations'
 import {
-  Activity,
-  AlertTriangle,
-  Award,
   ChevronDown,
   CloudSun,
   ChevronLeft,
   ClipboardList,
   Database,
   FileBarChart,
-  GitCompare,
   LayoutDashboard,
   Map,
   MapPin,
   Radio,
   Settings,
-  ShieldCheck,
   Users,
   Waves,
   Wrench,
@@ -44,15 +39,15 @@ const NAV_ITEMS = [
     available: true,
     dropdown: 'aws',
   },
-  { label: 'Latest Monitoring', to: '/latest', icon: Activity, available: true },
-  { label: 'Station Health', to: '/health', icon: ShieldCheck, available: true },
+  // Temporarily hidden — set hidden:false (and restore the icon import) to add back.
+  { label: 'Latest Monitoring', to: '/latest', hidden: true },
+  { label: 'Station Health', to: '/health', hidden: true },
   { label: 'Data Quality', to: '/data-quality', icon: ClipboardList, available: true },
-  { label: 'Alerts', to: '/alerts', icon: AlertTriangle, available: true },
+  { label: 'Alerts', to: '/alerts', hidden: true },
   { label: 'Data Management', to: '/data-management', icon: Database, available: true },
-  { label: 'Station Comparison', to: '/comparison', icon: GitCompare, available: true },
+  { label: 'Station Comparison', to: '/comparison', hidden: true },
   { label: 'Reports', to: '/reports', icon: FileBarChart, available: true },
   { label: 'Maintenance', to: '/maintenance', icon: Wrench, available: true },
-  { label: 'Quarterly Accomplishment', to: '/accomplishment', icon: Award, available: true },
   { label: 'Audit Logs', to: '/audit-logs', icon: ClipboardList, available: true },
   { label: 'User Management', to: '/users', icon: Users, available: true },
   { label: 'System Settings', to: '/settings', icon: Settings, available: true },
@@ -101,7 +96,7 @@ export default function Sidebar({ collapsed, onToggle }) {
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-4">
-        {NAV_ITEMS.filter((item) => isAdmin || !ADMIN_ONLY.has(item.label)).map((item) => {
+        {NAV_ITEMS.filter((item) => !item.hidden && (isAdmin || !ADMIN_ONLY.has(item.label))).map((item) => {
           const Icon = item.icon
           if (!item.available) {
             return (
@@ -239,6 +234,11 @@ export default function Sidebar({ collapsed, onToggle }) {
             </NavLink>
           )
         })}
+        {!collapsed && (
+          <p className="px-3 pt-4 text-[10px] leading-snug text-brand-100/40">
+            Some monitoring views are temporarily hidden. They can be added back when needed.
+          </p>
+        )}
       </nav>
 
       <button

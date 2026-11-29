@@ -1,6 +1,5 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import MainLayout from './components/layout/MainLayout'
-import AccomplishmentPage from './pages/AccomplishmentPage'
 import AlertsPage from './pages/AlertsPage'
 import AnalyticsPage from './pages/AnalyticsPage'
 import AuditLogsPage from './pages/AuditLogsPage'
@@ -64,13 +63,6 @@ export default function App() {
           <Route path="settings" element={<SystemSettingsPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="profile" element={<ProfilePage />} />
-          <Route path="accomplishment" element={<AccomplishmentPage section="dashboard" />} />
-          <Route path="accomplishment/indicators" element={<AccomplishmentPage section="indicators" />} />
-          <Route path="accomplishment/targets" element={<AccomplishmentPage section="targets" />} />
-          <Route path="accomplishment/actuals" element={<AccomplishmentPage section="actuals" />} />
-          <Route path="accomplishment/weights" element={<AccomplishmentPage section="weights" />} />
-          <Route path="accomplishment/annual" element={<AccomplishmentPage section="annual" />} />
-          <Route path="accomplishment/reports" element={<AccomplishmentPage section="reports" />} />
           <Route path="audit-logs" element={<AuditLogsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
