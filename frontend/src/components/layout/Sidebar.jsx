@@ -47,6 +47,7 @@ const NAV_ITEMS = [
   { label: 'Data Management', to: '/data-management', icon: Database, available: true },
   { label: 'Station Comparison', to: '/comparison', hidden: true },
   { label: 'Reports', to: '/reports', icon: FileBarChart, available: true },
+  { label: 'Branch Reports', to: '/branch-reports', icon: FileBarChart, available: true },
   { label: 'Maintenance', to: '/maintenance', icon: Wrench, available: true },
   { label: 'Audit Logs', to: '/audit-logs', icon: ClipboardList, available: true },
   { label: 'User Management', to: '/users', icon: Users, available: true },

@@ -39,6 +39,19 @@ def station_to_dict(station):
     }
 
 
+def branch_report_to_dict(item):
+    return {
+        "id": item.id,
+        "title": item.title,
+        "branch_name": item.branch_name,
+        "report_date": _date(item.report_date),
+        "notes": item.notes,
+        "file_name": item.file_name,
+        "file_size_bytes": item.file_size_bytes,
+        "uploaded_at": to_iso(item.uploaded_at),
+    }
+
+
 def sensor_to_dict(sensor):
     return {
         "id": sensor.id,

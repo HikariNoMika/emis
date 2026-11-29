@@ -3,6 +3,7 @@ import MainLayout from './components/layout/MainLayout'
 import AlertsPage from './pages/AlertsPage'
 import AnalyticsPage from './pages/AnalyticsPage'
 import AuditLogsPage from './pages/AuditLogsPage'
+import BranchReportsPage from './pages/BranchReportsPage'
 import AwlsPage from './pages/AwlsPage'
 import AwsStationPage from './pages/AwsStationPage'
 import AwsUploadPage from './pages/AwsUploadPage'
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="data-quality" element={<DataQualityPage />} />
           <Route path="alerts" element={<AlertsPage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="branch-reports" element={<BranchReportsPage />} />
           <Route path="maintenance" element={<MaintenancePage />} />
           <Route path="settings" element={<SystemSettingsPage />} />
           <Route path="users" element={<UsersPage />} />

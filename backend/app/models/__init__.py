@@ -19,6 +19,7 @@ from .accomplishment import (
 )
 from .alerts import Alert, AlertHistory
 from .base import TimestampMixin
+from .branch_report import BranchReport
 from .imports import DataSource, ImportBatch, RawImportRecord
 from .maintenance import MaintenanceRecord
 from .measurement import Measurement, MeasurementType
@@ -44,6 +45,7 @@ __all__ = [
     "Alert",
     "AlertHistory",
     "AuditLog",
+    "BranchReport",
     "DataQualityFlag",
     "DataSource",
     "ImportBatch",

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import branchReportService from '../services/branchReportService'
 import dashboardService from '../services/dashboardService'
 import maintenanceService from '../services/maintenanceService'
 import reportService from '../services/reportService'
@@ -7,6 +8,13 @@ export function useReports(params) {
   return useQuery({
     queryKey: ['reports', params],
     queryFn: () => reportService.list(params),
+  })
+}
+
+export function useBranchReports(params) {
+  return useQuery({
+    queryKey: ['branch-reports', params],
+    queryFn: () => branchReportService.list(params),
   })
 }
 

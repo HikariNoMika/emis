@@ -16,6 +16,7 @@ from .accomplishment import (
     WeightsUpdate,
 )
 from .alerts import AlertActionSchema, AlertQuerySchema
+from .branch_reports import BranchReportQuerySchema, BranchReportUploadSchema
 from .auth import (
     ChangePasswordSchema,
     LoginSchema,
@@ -52,6 +53,7 @@ from .users import (
 
 __all__ = [
     "ActualCreate", "ActualUpdate", "AlertActionSchema", "AlertQuerySchema", "AuditLogFilterSchema",
+    "BranchReportQuerySchema", "BranchReportUploadSchema",
     "AttachmentUpload", "CategoryOut", "ChangePasswordSchema",
     "ClearDataSchema", "ComparisonQuerySchema", "DataCompletenessQuery", "ExportQuerySchema",
     "FillGapsSchema", "FlexibleComparisonQuerySchema", "ImportMappingSchema",

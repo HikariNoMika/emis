@@ -7,6 +7,7 @@ from app.utils.security import require_admin
 from .alerts import alerts_bp
 from .analytics import analytics_bp
 from .auth import auth_bp
+from .branch_reports import branch_reports_bp
 from .data_quality import data_quality_bp
 from .dashboard import dashboard_bp
 from .health import health_bp
@@ -26,6 +27,8 @@ from .users import users_bp
 def register_routers(app, prefix):
     admin = [Depends(require_admin)]
     app.include_router(auth_bp, prefix=f"{prefix}/auth", tags=["auth"])
+    app.include_router(branch_reports_bp, prefix=f"{prefix}/branch-reports",
+                       tags=["branch-reports"])
     app.include_router(alerts_bp, prefix=f"{prefix}/alerts", tags=["alerts"])
     app.include_router(analytics_bp, prefix=f"{prefix}/analytics", tags=["analytics"])
     app.include_router(data_quality_bp, prefix=f"{prefix}/data-quality",
